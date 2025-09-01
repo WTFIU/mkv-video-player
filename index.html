@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>MKV Web Player</title>
+<style>
+  :root{--bg:#0f1724;--card:#0b1220;--accent:#06b6d4;--muted:#9aa8b3;--glass:rgba(255,255,255,0.03)}
+  *{box-sizing:border-box;font-family:Inter,ui-sans-serif,system-ui,Segoe UI,Roboto,"Helvetica Neue",Arial}
+  html,body{height:100%;margin:0;background:linear-gradient(180deg,#071024 0%,#081423 100%);color:#e6eef6}
+  .wrap{max-width:1100px;margin:32px auto;padding:18px;background:linear-gradient(180deg,rgba(255,255,255,0.02),transparent);border-radius:12px;box-shadow:0 6px 30px rgba(2,6,23,0.6)}
+  header{display:flex;gap:12px;align-items:center;margin-bottom:12px}
+  header h1{font-size:18px;margin:0;font-weight:600}
+  .topcontrols{display:flex;gap:8px;margin-left:auto;align-items:center}
+  .btn,button{background:var(--accent);border:none;padding:8px 10px;border-radius:8px;color:#04202a;font-weight:600;cursor:pointer}
+  .btn.secondary{background:transparent;border:1px solid rgba(255,255,255,0.06);color:var(--muted);font-weight:500}
+  .grid{display:grid;grid-template-columns:1fr 320px;gap:14px}
+  .card{background:var(--card);padding:12px;border-radius:10px;box-shadow:inset 0 1px 0 rgba(255,255,255,0.02)}
+  video{width:100%;height:calc(100% - 0px);background:black;border-radius:8px;display:block}
+  .player{position:relative;display:flex;flex-direction:column;gap:8px}
+  .rightcol{display:flex;flex-direction:column;gap:12px;height:100%}
+  label{display:block;font-size:13px;color:var(--muted);margin-bottom:6px}
+  input[type="text"],select{width:100%;padding:8px;border-radius:8px;border:1px solid rgba(255,255,255,0.04);background:var(--glass);color:inherit}
+  .drop{border:2px dashed rgba(255,255,255,0.04);padding:14px;border-radius:10px;text-align:center;color:var(--muted)}
+  .row{display:flex;gap:8px;align-items:center}
+  .small{padding:6px 8px;border-radius:8px;background:transparent;border:1px solid rgba(255,255,255,0.04);color:var(--muted)}
+  .playlist{max-height:300px;overflow:auto;padding:6px;border-radius:8px;background:linear-gradient(180deg,rgba(255,255,255,0.01),transparent)}
+  .track{padding:8px;border-radius:8px;margin-bottom:6px;cursor:pointer;font-size:14px;background:transparent;border:1px solid rgba(255,255,255,0.02)}
+  .track.active{background:linear-gradient(90deg,rgba(6,182,212,0.08),rgba(6,182,212,0.03));border-color:rgba(6,182,212,0.18)}
+  footer{margin-top:12px;display:flex;justify-content:space-between;align-items:center;color:var(--muted);font-size:13px}
+  .controls{display:flex;gap:8px;align-items:center}
+  .minibtn{background:transparent;border:1px solid rgba(255,255,255,0.04);padding:8px;border-radius:8px;color:var(--muted);cursor:pointer}
+  progress{width:100%;height:8px;border-radius:6px;overflow:hidden;appearance:none}
+  progress::-webkit-progress-bar{background:rgba(255,255,255,0.03)}
+  progress::-webkit-progress-value{background:linear-gradient(90deg,var(--accent),#3b82f6)}
+  .meta{font-size:12px;color:var(--muted)}
+  .kbd{background:rgba(255,255,255,0.03);padding:2px 6px;border-radius:6px;font-weight:600}
+  @media (max-width:900px){.grid{grid-template-columns:1fr}.rightcol{order:2}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>MKV Web Player</h1>
+    <div class="topcontrols">
+      <label for="url" style="display:none">URL</label>
+      <input id="url" type="text" placeholder="Paste video URL (http/https)" style="min-width:260px"/>
+      <button id="loadUrl" class="btn secondary">Load URL</button>
+      <input id="file" type="file" accept="video/*,video/x-matroska" style="display:none" />
+      <button id="openFile" class="btn">Open File</button>
+    </div>
+  </header>
+
+  <div class="grid">
+    <div class="card player">
+      <div id="drop" class="drop">Drag & drop an MKV/MP4 file here or use "Open File"</div>
+      <video id="video" controls crossorigin="anonymous" playsinline></video>
+
+      <div class="row" style="gap:12px">
+        <div style="flex:1">
+          <progress id="progress" value="0" max="100"></progress>
+        </div>
+        <div style="min-width:120px;text-align:right" class="meta">
+          <span id="time">00:00 / 00:00</span>
+        </div>
+      </div>
+
+      <div style="display:flex;gap:8px;align-items:center;justify-content:space-between">
+        <div class="controls">
+          <button id="playBtn" class="minibtn">Play</button>
+          <button id="back5" class="minibtn">« 5s</button>
+          <button id="fwd5" class="minibtn">5s »</button>
+          <button id="pip" class="minibtn">PiP</button>
+          <button id="fs" class="minibtn">Fullscreen</button>
+          <button id="download" class="minibtn">Download</button>
+        </div>
+
+        <div style="display:flex;gap:8px;align-items:center">
+          <select id="speed" class="small">
+            <option>0.25</option><option>0.5</option><option>0.75</option><option selected>1</option>
+            <option>1.25</option><option>1.5</option><option>2</option>
+          </select>
+          <input id="vol" type="range" min="0" max="1" step="0.01" value="1" style="width:120px"/>
+        </div>
+      </div>
+
+      <footer>
+        <div class="meta">Shortcuts: <span class="kbd">Space</span> play/pause • <span class="kbd">←/→</span> seek • <span class="kbd">↑/↓</span> vol</div>
+        <div class="meta">Remembering last position</div>
+      </footer>
+    </div>
+
+    <aside class="rightcol">
+      <div class="card">
+        <label>Playlist</label>
+        <div class="playlist" id="playlist"></div>
+        <div style="display:flex;gap:8px;margin-top:8px">
+          <button id="clearPl" class="btn secondary">Clear</button>
+          <button id="savePl" class="btn">Save</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <label>Subtitles (.vtt)</label>
+        <input id="subfile" type="file" accept=".vtt,.srt,text/vtt" />
+        <div style="display:flex;gap:8px;margin-top:8px">
+          <button id="toggleSub" class="btn secondary">Toggle Sub</button>
+          <select id="subLang" class="small" style="min-width:120px"><option value="">No subs</option></select>
+        </div>
+      </div>
+
+      <div class="card">
+        <label>Advanced</label>
+        <div style="display:flex;gap:8px;flex-direction:column">
+          <input id="startAt" type="text" placeholder="Start at seconds (optional)" />
+          <button id="applyStart" class="btn">Apply start time</button>
+          <button id="clearState" class="btn secondary">Clear saved position</button>
+        </div>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<script>
+(() => {
+  const video = document.getElementById('video');
+  const fileInput = document.getElementById('file');
+  const openFile = document.getElementById('openFile');
+  const drop = document.getElementById('drop');
+  const urlInput = document.getElementById('url');
+  const loadUrl = document.getElementById('loadUrl');
+  const progress = document.getElementById('progress');
+  const timeEl = document.getElementById('time');
+  const playBtn = document.getElementById('playBtn');
+  const back5 = document.getElementById('back5');
+  const fwd5 = document.getElementById('fwd5');
+  const speed = document.getElementById('speed');
+  const vol = document.getElementById('vol');
+  const pipBtn = document.getElementById('pip');
+  const fsBtn = document.getElementById('fs');
+  const downloadBtn = document.getElementById('download');
+  const playlistEl = document.getElementById('playlist');
+  const savePl = document.getElementById('savePl');
+  const clearPl = document.getElementById('clearPl');
+  const subfile = document.getElementById('subfile');
+  const toggleSub = document.getElementById('toggleSub');
+  const subLang = document.getElementById('subLang');
+  const startAt = document.getElementById('startAt');
+  const applyStart = document.getElementById('applyStart');
+  const clearState = document.getElementById('clearState');
+
+  let currentObjectURL = null;
+  let playlist = JSON.parse(localStorage.getItem('mkv_playlist') || '[]');
+  let lastPositionKey = 'mkv_last_pos';
+  let currentTrackIndex = -1;
+
+  function renderPlaylist(){
+    playlistEl.innerHTML = '';
+    playlist.forEach((it, i) => {
+      const div = document.createElement('div');
+      div.className = 'track' + (i===currentTrackIndex ? ' active' : '');
+      div.textContent = it.name || it.url;
+      div.onclick = () => loadFromPlaylist(i);
+      playlistEl.appendChild(div);
+    });
+  }
+
+  function addToPlaylist(item){
+    playlist.push(item);
+    localStorage.setItem('mkv_playlist', JSON.stringify(playlist));
+    renderPlaylist();
+  }
+
+  function loadFromPlaylist(i){
+    const it = playlist[i];
+    currentTrackIndex = i;
+    renderPlaylist();
+    if(it.type === 'file'){
+      fetch(it.url).then(r=>r.blob()).then(b=> {
+        const u = URL.createObjectURL(b);
+        setVideoSrc(u, it.name);
+      });
+    } else {
+      setVideoSrc(it.url, it.name);
+    }
+  }
+
+  function setVideoSrc(src, name){
+    if(currentObjectURL){ URL.revokeObjectURL(currentObjectURL); currentObjectURL = null; }
+    video.src = src;
+    currentObjectURL = (src.startsWith('blob:') ? src : null);
+    video.playbackRate = parseFloat(speed.value);
+    video.volume = parseFloat(vol.value);
+    if(name) document.title = name + ' — MKV Web Player';
+    video.load();
+    restorePosition();
+  }
+
+  openFile.onclick = () => fileInput.click();
+  fileInput.onchange = async e => {
+    const f = e.target.files[0];
+    if(!f) return;
+    const url = URL.createObjectURL(f);
+    addToPlaylist({type:'file',url:url,name:f.name,ts:Date.now()});
+    renderPlaylist();
+    currentTrackIndex = playlist.length-1;
+    setVideoSrc(url,f.name);
+  };
+
+  drop.addEventListener('dragover', e => { e.preventDefault(); drop.style.borderColor = 'rgba(6,182,212,0.5)'; });
+  drop.addEventListener('dragleave', e => { drop.style.borderColor = ''; });
+  drop.addEventListener('drop', e => {
+    e.preventDefault(); drop.style.borderColor = '';
+    const f = e.dataTransfer.files && e.dataTransfer.files[0];
+    if(!f) return;
+    const url = URL.createObjectURL(f);
+    addToPlaylist({type:'file',url:url,name:f.name,ts:Date.now()});
+    renderPlaylist();
+    currentTrackIndex = playlist.length-1;
+    setVideoSrc(url,f.name);
+  });
+
+  loadUrl.onclick = () => {
+    const v = urlInput.value.trim();
+    if(!v) return;
+    addToPlaylist({type:'url',url:v,name:v.split('/').pop(),ts:Date.now()});
+    renderPlaylist();
+    currentTrackIndex = playlist.length-1;
+    setVideoSrc(v, v.split('/').pop());
+  };
+
+  video.addEventListener('timeupdate', () => {
+    if(!video.duration || isNaN(video.duration)) return;
+    const pct = (video.currentTime / video.duration) * 100;
+    progress.value = pct;
+    timeEl.textContent = formatTime(video.currentTime) + ' / ' + formatTime(video.duration);
+    localStorage.setItem(lastPositionKey, JSON.stringify({src:video.currentSrc, time: video.currentTime}));
+  });
+
+  progress.addEventListener('click', e => {
+    const rect = progress.getBoundingClientRect();
+    const pct = (e.clientX - rect.left) / rect.width;
+    video.currentTime = pct * video.duration;
+  });
+
+  playBtn.onclick = () => togglePlay();
+  video.onclick = () => togglePlay();
+  back5.onclick = () => video.currentTime = Math.max(0, video.currentTime - 5);
+  fwd5.onclick = () => video.currentTime = Math.min(video.duration || 0, video.currentTime + 5);
+  speed.onchange = () => video.playbackRate = parseFloat(speed.value);
+  vol.oninput = () => video.volume = parseFloat(vol.value);
+
+  function togglePlay(){ if(video.paused) video.play().catch(()=>{}); else video.pause(); }
+
+  document.addEventListener('keydown', e => {
+    if(e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+    if(e.code === 'Space'){ e.preventDefault(); togglePlay(); }
+    if(e.code === 'ArrowLeft'){ video.currentTime = Math.max(0, video.currentTime - 5); }
+    if(e.code === 'ArrowRight'){ video.currentTime = Math.min(video.duration || 0, video.currentTime + 5); }
+    if(e.code === 'ArrowUp'){ video.volume = Math.min(1, video.volume + 0.05); vol.value = video.volume; }
+    if(e.code === 'ArrowDown'){ video.volume = Math.max(0, video.volume - 0.05); vol.value = video.volume; }
+    if(e.code === 'KeyF'){ toggleFullscreen(); }
+  });
+
+  pipBtn.onclick = async () => {
+    if(document.pictureInPictureElement) { document.exitPictureInPicture().catch(()=>{}); }
+    else { if(video.requestPictureInPicture) video.requestPictureInPicture().catch(()=>{}); }
+  };
+
+  fsBtn.onclick = () => toggleFullscreen();
+  function toggleFullscreen(){
+    if(!document.fullscreenElement) video.requestFullscreen?.().catch(()=>{});
+    else document.exitFullscreen?.();
+  }
+
+  downloadBtn.onclick = () => {
+    const src = video.currentSrc;
+    if(!src) return;
+    const a = document.createElement('a');
+    a.href = src;
+    a.download = (document.title || 'video').replace(/\s+/g,'_') + '.mkv';
+    document.body.appendChild(a); a.click(); a.remove();
+  };
+
+  savePl.onclick = () => { localStorage.setItem('mkv_playlist', JSON.stringify(playlist)); alert('Playlist saved'); };
+  clearPl.onclick = () => { playlist = []; localStorage.removeItem('mkv_playlist'); renderPlaylist(); currentTrackIndex = -1; };
+
+  subfile.onchange = e => {
+    const f = e.target.files[0];
+    if(!f) return;
+    const track = document.createElement('track');
+    track.kind = 'subtitles';
+    track.label = f.name;
+    track.srclang = 'en';
+    const url = URL.createObjectURL(f);
+    track.src = url;
+    video.appendChild(track);
+    const opt = document.createElement('option');
+    opt.value = url; opt.textContent = f.name;
+    subLang.appendChild(opt);
+    subLang.value = url;
+    setTimeout(()=>{ for(const t of video.textTracks) t.mode = 'showing'; },200);
+  };
+
+  toggleSub.onclick = () => {
+    for(const t of video.textTracks) t.mode = t.mode === 'showing' ? 'disabled' : 'showing';
+  };
+
+  subLang.onchange = () => {
+    const url = subLang.value;
+    for(const t of video.querySelectorAll('track')) t.remove();
+    if(!url) return;
+    const track = document.createElement('track');
+    track.kind = 'subtitles';
+    track.label = url.split('/').pop();
+    track.srclang = 'en';
+    track.src = url;
+    video.appendChild(track);
+    setTimeout(()=>{ for(const t of video.textTracks) t.mode = 'showing'; },200);
+  };
+
+  function formatTime(s){
+    if(!s || isNaN(s)) return '00:00';
+    const h = Math.floor(s/3600), m = Math.floor((s%3600)/60), sec = Math.floor(s%60);
+    if(h>0) return [h, pad(m), pad(sec)].join(':');
+    return [pad(m), pad(sec)].join(':');
+  }
+  function pad(n){ return n<10 ? '0'+n : ''+n; }
+
+  function restorePosition(){
+    try {
+      const saved = JSON.parse(localStorage.getItem(lastPositionKey) || 'null');
+      if(saved && saved.src && saved.time && video.currentSrc && video.currentSrc.includes(new URL(saved.src, location.href).href.split('/').slice(-1).pop())) {
+        video.currentTime = Math.max(0, saved.time - 1);
+      }
+    } catch(e){}
+  }
+
+  applyStart.onclick = () => {
+    const s = parseFloat(startAt.value);
+    if(isFinite(s) && s>=0) video.currentTime = s;
+  };
+
+  clearState.onclick = () => { localStorage.removeItem(lastPositionKey); alert('Saved position cleared'); };
+
+  // load playlist from storage at start
+  (function init(){
+    try {
+      const raw = localStorage.getItem('mkv_playlist');
+      if(raw) playlist = JSON.parse(raw) || [];
+    } catch(e){ playlist = []; }
+    renderPlaylist();
+    // attempt to restore last played src
+    try {
+      const last = JSON.parse(localStorage.getItem(lastPositionKey) || 'null');
+      if(last && last.src){
+        setVideoSrc(last.src, last.src.split('/').pop());
+      }
+    } catch(e){}
+  })();
+
+  // Accessibility & safety: revoke object URLs on unload
+  window.addEventListener('beforeunload', () => {
+    if(currentObjectURL) URL.revokeObjectURL(currentObjectURL);
+  });
+})();
+</script>
+</body>
+</html>
